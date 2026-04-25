@@ -239,6 +239,11 @@ export function useGameRenderer() {
   const renderDynamic = () => {
     if (!app.value || gameStore.gameState !== GameState.PLAYING) return
 
+    if (gameStore.mapDirty) {
+      renderMap()
+      gameStore.markMapClean()
+    }
+
     renderItems()
     renderBombs()
     renderExplosions()

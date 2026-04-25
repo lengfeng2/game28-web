@@ -7,6 +7,7 @@ export const useGameStore = defineStore('game', () => {
   const gameState = ref<GameState>(GameState.MENU)
   const currentLevel = ref(1)
   const score = ref(0)
+  const mapDirty = ref(false)
 
   const gridWidth = ref(13)
   const gridHeight = ref(11)
@@ -191,8 +192,8 @@ export const useGameStore = defineStore('game', () => {
 
   const placeBomb = () => {
     if (player.value.bombCount >= player.value.maxBombs) return false
-    const gx = Math.floor(player.value.pixelX / GAME_CONFIG.tileSize)
-    const gy = Math.floor(player.value.pixelY / GAME_CONFIG.tileSize)
+    const gx = Math.floor((player.value.pixelX + GAME_CONFIG.tileSize / 2) / GAME_CONFIG.tileSize)
+    const gy = Math.floor((player.value.pixelY + GAME_CONFIG.tileSize / 2) / GAME_CONFIG.tileSize)
     const existing = bombs.value.find(b => b.gridX === gx && b.gridY === gy)
     if (existing) return false
     bombs.value.push({
@@ -260,9 +261,18 @@ export const useGameStore = defineStore('game', () => {
             isCenter: false,
           })
           grid.value[ny][nx] = TileType.EMPTY
+          mapDirty.value = true
           score.value += 10
           const config = getLevelConfig(currentLevel.value)
-          if (tile === TileType.CHEST && Math.random() < config.itemDropRate) {
+
+          let dropChance = 0
+          if (tile === TileType.CHEST) {
+            dropChance = config.itemDropRate
+          } else if (tile === TileType.BRICK) {
+            dropChance = config.itemDropRate * 0.5
+          }
+
+          if (Math.random() < dropChance) {
             const itemTypes = [ItemType.BOMB_COUNT, ItemType.FIRE_RANGE, ItemType.SPEED, ItemType.LIFE]
             const weights = [0.35, 0.35, 0.2, 0.1]
             let r = Math.random()
@@ -319,11 +329,16 @@ export const useGameStore = defineStore('game', () => {
     return explosions.value.some(e => e.gridX === gx && e.gridY === gy)
   }
 
-  const checkTileWalkable = (x: number, y: number, checkBombs: boolean = true): boolean => {
+  const checkTileWalkable = (x: number, y: number, checkBombs: boolean = true, ignoreBombAtGridX?: number, ignoreBombAtGridY?: number): boolean => {
     if (x < 0 || x >= gridWidth.value || y < 0 || y >= gridHeight.value) return false
     const tile = grid.value[y]?.[x]
     if (tile === TileType.WALL || tile === TileType.BRICK || tile === TileType.CHEST) return false
     if (checkBombs) {
+      const isIgnoredPos = ignoreBombAtGridX !== undefined && ignoreBombAtGridY !== undefined &&
+                           x === ignoreBombAtGridX && y === ignoreBombAtGridY
+      if (isIgnoredPos) {
+        return true
+      }
       const hasBomb = bombs.value.some(b => b.gridX === x && b.gridY === y)
       if (hasBomb) return false
     }
@@ -331,11 +346,16 @@ export const useGameStore = defineStore('game', () => {
   }
 
   const checkPixelWalkable = (px: number, py: number, size: number = GAME_CONFIG.tileSize - 4, checkBombs: boolean = true): boolean => {
-    const half = size / 2
     const left = px + (GAME_CONFIG.tileSize - size) / 2
     const right = left + size - 1
     const top = py + (GAME_CONFIG.tileSize - size) / 2
     const bottom = top + size - 1
+
+    const playerGridX = Math.floor((player.value.pixelX + GAME_CONFIG.tileSize / 2) / GAME_CONFIG.tileSize)
+    const playerGridY = Math.floor((player.value.pixelY + GAME_CONFIG.tileSize / 2) / GAME_CONFIG.tileSize)
+
+    const playerHasBomb = bombs.value.some(b => b.gridX === playerGridX && b.gridY === playerGridY)
+
     const corners = [
       { x: left, y: top },
       { x: right, y: top },
@@ -345,7 +365,16 @@ export const useGameStore = defineStore('game', () => {
     for (const corner of corners) {
       const gx = Math.floor(corner.x / GAME_CONFIG.tileSize)
       const gy = Math.floor(corner.y / GAME_CONFIG.tileSize)
-      if (!checkTileWalkable(gx, gy, checkBombs)) return false
+
+      let ignoreGridX: number | undefined
+      let ignoreGridY: number | undefined
+
+      if (playerHasBomb && gx === playerGridX && gy === playerGridY) {
+        ignoreGridX = playerGridX
+        ignoreGridY = playerGridY
+      }
+
+      if (!checkTileWalkable(gx, gy, checkBombs, ignoreGridX, ignoreGridY)) return false
     }
     return true
   }
@@ -463,5 +492,7 @@ export const useGameStore = defineStore('game', () => {
     checkExplosionDamage,
     checkWinCondition,
     updateInvincibility,
+    mapDirty,
+    markMapClean: () => { mapDirty.value = false },
   }
 })
