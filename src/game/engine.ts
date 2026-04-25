@@ -84,8 +84,8 @@ export function usePlayerController() {
       const oldGx = Math.floor(player.pixelX / tileSize)
       const oldGy = Math.floor(player.pixelY / tileSize)
 
-      const canMoveX = gameStore.checkPixelWalkable(newPx, player.pixelY)
-      const canMoveY = gameStore.checkPixelWalkable(player.pixelX, newPy)
+      const canMoveX = gameStore.checkPixelWalkable(newPx, player.pixelY, GAME_CONFIG.tileSize - 4, true, true)
+      const canMoveY = gameStore.checkPixelWalkable(player.pixelX, newPy, GAME_CONFIG.tileSize - 4, true, true)
 
       if (dx !== 0 && canMoveX) {
         player.pixelX = newPx

@@ -273,18 +273,19 @@ export const useGameStore = defineStore('game', () => {
           }
 
           if (Math.random() < dropChance) {
-            const itemTypes = [ItemType.BOMB_COUNT, ItemType.FIRE_RANGE, ItemType.SPEED, ItemType.LIFE]
-            const weights = [0.35, 0.35, 0.2, 0.1]
-            let r = Math.random()
-            let selectedType = ItemType.BOMB_COUNT
-            let cumulative = 0
-            for (let i = 0; i < itemTypes.length; i++) {
-              cumulative += weights[i]
-              if (r < cumulative) {
-                selectedType = itemTypes[i]
-                break
-              }
+            const r = Math.random()
+            let selectedType: ItemType
+            
+            if (r < 0.35) {
+              selectedType = ItemType.BOMB_COUNT
+            } else if (r < 0.70) {
+              selectedType = ItemType.FIRE_RANGE
+            } else if (r < 0.90) {
+              selectedType = ItemType.SPEED
+            } else {
+              selectedType = ItemType.LIFE
             }
+
             items.value.push({
               id: itemIdCounter.value++,
               gridX: nx,
@@ -345,16 +346,29 @@ export const useGameStore = defineStore('game', () => {
     return true
   }
 
-  const checkPixelWalkable = (px: number, py: number, size: number = GAME_CONFIG.tileSize - 4, checkBombs: boolean = true): boolean => {
-    const left = px + (GAME_CONFIG.tileSize - size) / 2
-    const right = left + size - 1
-    const top = py + (GAME_CONFIG.tileSize - size) / 2
-    const bottom = top + size - 1
+  const checkPixelWalkable = (
+    px: number, 
+    py: number, 
+    size: number = GAME_CONFIG.tileSize - 4, 
+    checkBombs: boolean = true,
+    isPlayer: boolean = false
+  ): boolean => {
+    const halfSize = size / 2
+    const centerX = px + GAME_CONFIG.tileSize / 2
+    const centerY = py + GAME_CONFIG.tileSize / 2
+    
+    const left = centerX - halfSize
+    const right = centerX + halfSize - 1
+    const top = centerY - halfSize
+    const bottom = centerY + halfSize - 1
 
-    const playerGridX = Math.floor((player.value.pixelX + GAME_CONFIG.tileSize / 2) / GAME_CONFIG.tileSize)
-    const playerGridY = Math.floor((player.value.pixelY + GAME_CONFIG.tileSize / 2) / GAME_CONFIG.tileSize)
+    let ignoreBombGridX: number | undefined
+    let ignoreBombGridY: number | undefined
 
-    const playerHasBomb = bombs.value.some(b => b.gridX === playerGridX && b.gridY === playerGridY)
+    if (isPlayer) {
+      ignoreBombGridX = Math.floor(centerX / GAME_CONFIG.tileSize)
+      ignoreBombGridY = Math.floor(centerY / GAME_CONFIG.tileSize)
+    }
 
     const corners = [
       { x: left, y: top },
@@ -366,15 +380,19 @@ export const useGameStore = defineStore('game', () => {
       const gx = Math.floor(corner.x / GAME_CONFIG.tileSize)
       const gy = Math.floor(corner.y / GAME_CONFIG.tileSize)
 
-      let ignoreGridX: number | undefined
-      let ignoreGridY: number | undefined
+      let currentIgnoreX: number | undefined
+      let currentIgnoreY: number | undefined
 
-      if (playerHasBomb && gx === playerGridX && gy === playerGridY) {
-        ignoreGridX = playerGridX
-        ignoreGridY = playerGridY
+      if (isPlayer && ignoreBombGridX !== undefined && ignoreBombGridY !== undefined) {
+        if (gx === ignoreBombGridX && gy === ignoreBombGridY) {
+          currentIgnoreX = ignoreBombGridX
+          currentIgnoreY = ignoreBombGridY
+        }
       }
 
-      if (!checkTileWalkable(gx, gy, checkBombs, ignoreGridX, ignoreGridY)) return false
+      if (!checkTileWalkable(gx, gy, checkBombs, currentIgnoreX, currentIgnoreY)) {
+        return false
+      }
     }
     return true
   }
